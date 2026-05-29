@@ -9,6 +9,7 @@ import AppError from "../utils/AppError.js";
 import { sendSuccess } from "../utils/responseHandlers.js";
 import { logActivity } from "../services/activity.service.js";
 import ACTIVITY_TYPES from "../constants/activityTypes.js";
+import eventEmitter from "../events/eventEmitter.js";
 import paginate, { buildPaginationMeta } from "../utils/paginate.js";
 import { generateReadme } from "../utils/templates/readmeTemplates.js";
 import { generateGitignore } from "../utils/templates/gitignoreTemplates.js";
@@ -228,42 +229,63 @@ export const starRepository = asyncHandler(async (req, res, next) => {
   }
 
   const alreadyStarred = repository.stars.includes(req.user.id);
+  const actionType = alreadyStarred
+    ? ACTIVITY_TYPES.REPOSITORY_UNSTARRED
+    : ACTIVITY_TYPES.REPOSITORY_STARRED;
 
-  let result;
-  if (alreadyStarred) {
-    result = await Repository.updateOne(
-      { _id: repository._id, stars: req.user.id },
-      { $pull: { stars: req.user.id } },
-    );
-  } else {
-    result = await Repository.updateOne(
-      { _id: repository._id, stars: { $ne: req.user.id } },
-      { $addToSet: { stars: req.user.id } },
-    );
-  }
+  const session = await mongoose.startSession();
 
-  if (result.modifiedCount > 0 && !alreadyStarred) {
-    try {
-      await logActivity({
-        actor: req.user.id,
-        type: ACTIVITY_TYPES.REPOSITORY_STARRED,
-        repository: repository._id,
-        metadata: {
-          repoName: repository.name,
-        },
-      });
-    } catch {
-      // Prevent activity logging failures from blocking star actions
+  try {
+    session.startTransaction();
+
+    let updated;
+    if (alreadyStarred) {
+      const result = await Repository.findOneAndUpdate(
+        { _id: repository._id, stars: req.user.id },
+        { $pull: { stars: req.user.id } },
+        { new: true, session },
+      );
+      updated = result;
+    } else {
+      const result = await Repository.findOneAndUpdate(
+        { _id: repository._id, stars: { $ne: req.user.id } },
+        { $addToSet: { stars: req.user.id } },
+        { new: true, session },
+      );
+      updated = result;
     }
+
+    if (!updated) {
+      await session.abortTransaction();
+      return next(new AppError("Failed to update star status", 409));
+    }
+
+    await logActivity({
+      actor: req.user.id,
+      type: actionType,
+      repository: repository._id,
+      metadata: { repoName: repository.name },
+    });
+
+    eventEmitter.emit(actionType, {
+      actorId: req.user.id,
+      repoId: repository._id,
+      repoName: repository.name,
+    });
+
+    await session.commitTransaction();
+
+    const message = alreadyStarred
+      ? "Repository unstarred successfully"
+      : "Repository starred successfully";
+
+    sendSuccess(res, 200, { stars: updated.stars.length }, message);
+  } catch (error) {
+    await session.abortTransaction();
+    next(error);
+  } finally {
+    session.endSession();
   }
-
-  const updated = await Repository.findById(repository._id);
-
-  const message = alreadyStarred
-    ? "Repository unstarred successfully"
-    : "Repository starred successfully";
-
-  sendSuccess(res, 200, { stars: updated.stars.length }, message);
 });
 
 export const forkRepository = asyncHandler(async (req, res, next) => {
@@ -365,6 +387,20 @@ export const forkRepository = asyncHandler(async (req, res, next) => {
 
     original.forks.push(forked._id);
     await original.save({ session });
+
+    await logActivity({
+      actor: req.user.id,
+      type: ACTIVITY_TYPES.REPOSITORY_FORKED,
+      repository: original._id,
+      metadata: { repoName: original.name },
+    });
+
+    eventEmitter.emit(ACTIVITY_TYPES.REPOSITORY_FORKED, {
+      actorId: req.user.id,
+      repoId: original._id,
+      repoName: original.name,
+    });
+
     await session.commitTransaction();
 
     sendSuccess(res, 201, forked, "Repository forked successfully");
