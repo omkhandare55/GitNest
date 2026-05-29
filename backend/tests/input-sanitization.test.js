@@ -16,6 +16,12 @@ const register = async (username, email) => {
     .post('/api/v1/auth/register')
     .send({ username, email, password: 'Password123' });
 
+  if (![200, 201].includes(res.status) || !res.body?.data?.token || !res.body?.data?._id) {
+    throw new Error(
+      `Registration failed with status ${res.status}: ${JSON.stringify(res.body)}`,
+    );
+  }
+
   return {
     token: res.body.data.token,
     userId: res.body.data._id,

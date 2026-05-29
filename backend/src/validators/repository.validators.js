@@ -117,7 +117,7 @@ export const updateRepositoryValidator = [
         .optional()
         .trim()
         .isString().withMessage('Default branch name must be a string')
-        .custom((val) => !val.includes('..') && !/[\\/]/.test(val))
+        .custom((val) => !val.includes('..') && !val.includes('\\'))
         .withMessage('Default branch name must not contain path traversal characters')
         .customSanitizer(sanitizePlainText)
         .isLength({ max: 100 }).withMessage('Default branch name must not exceed 100 characters'),
