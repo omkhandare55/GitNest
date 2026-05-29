@@ -3,6 +3,10 @@ import app from '../src/app.js';
 import PullRequest from '../src/models/PullRequest.model.js';
 import Repository from '../src/models/Repository.model.js';
 import User from '../src/models/User.model.js';
+import {
+  sanitizeHtmlText,
+  sanitizePlainText,
+} from '../src/utils/sanitizeInput.js';
 
 process.env.JWT_SECRET = 'test_jwt_secret';
 process.env.NODE_ENV = 'test';
@@ -19,6 +23,14 @@ const register = async (username, email) => {
 };
 
 describe('repository and comment input sanitization', () => {
+  test('keeps plain-text angle brackets while HTML sanitizer removes markup', () => {
+    expect(sanitizePlainText('  Use a < b in docs\0  ')).toBe('Use a < b in docs');
+    expect(sanitizeHtmlText('  Use <branch> when documenting git flow  '))
+      .toBe('Use <branch> when documenting git flow');
+    expect(sanitizeHtmlText('<button onclick=alert(1)>Looks good</button><script>alert(2)</script>'))
+      .toBe('Looks good');
+  });
+
   test('rejects path traversal repository names before storage', async () => {
     const { token } = await register('secureuser', 'secureuser@gitnest.com');
 

@@ -1,6 +1,7 @@
 import { body } from 'express-validator';
 import {
   hasMongoOperatorShape,
+  sanitizeHtmlText,
   sanitizePlainText,
 } from '../utils/sanitizeInput.js';
 
@@ -8,17 +9,18 @@ const rejectMongoOperatorPayload = (value) => !hasMongoOperatorShape(value);
 
 export const pullRequestCommentValidator = [
   body('body')
+    .custom(rejectMongoOperatorPayload).withMessage('Comment body contains invalid operators')
+    .isString().withMessage('Comment body must be a string')
     .trim()
     .notEmpty().withMessage('Comment body is required')
-    .isString().withMessage('Comment body must be a string')
-    .custom(rejectMongoOperatorPayload).withMessage('Comment body contains invalid operators')
-    .customSanitizer(sanitizePlainText)
+    .customSanitizer(sanitizeHtmlText)
     .notEmpty().withMessage('Comment body must contain safe text')
     .isLength({ max: 5000 }).withMessage('Comment body must not exceed 5000 characters'),
 
   body('type')
     .optional()
-    .trim()
+    .custom(rejectMongoOperatorPayload).withMessage('Comment type contains invalid operators')
+    .customSanitizer(sanitizePlainText)
     .isIn(['general', 'review']).withMessage('Comment type must be general or review'),
 ];
 
@@ -31,9 +33,9 @@ export const pullRequestReviewValidator = [
 
   body('comment')
     .optional()
-    .trim()
-    .isString().withMessage('Review comment must be a string')
     .custom(rejectMongoOperatorPayload).withMessage('Review comment contains invalid operators')
-    .customSanitizer(sanitizePlainText)
+    .isString().withMessage('Review comment must be a string')
+    .trim()
+    .customSanitizer(sanitizeHtmlText)
     .isLength({ max: 5000 }).withMessage('Review comment must not exceed 5000 characters'),
 ];

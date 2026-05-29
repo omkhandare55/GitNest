@@ -1,6 +1,7 @@
 import { body, param } from 'express-validator';
 import {
     hasMongoOperatorShape,
+    sanitizeHtmlText,
     sanitizePlainText,
     sanitizeStringList,
 } from '../utils/sanitizeInput.js';
@@ -53,10 +54,10 @@ export const createRepositoryValidator = [
 
     body('description')
         .optional()
-        .trim()
-        .isString().withMessage('Description must be a string')
         .custom(rejectMongoOperatorPayload).withMessage('Description contains invalid operators')
-        .customSanitizer(sanitizePlainText)
+        .isString().withMessage('Description must be a string')
+        .trim()
+        .customSanitizer(sanitizeHtmlText)
         .isLength({ max: 500 }).withMessage('Description must not exceed 500 characters'),
 
     body('visibility')
@@ -89,10 +90,10 @@ export const updateRepositoryValidator = [
 
     body('description')
         .optional()
-        .trim()
-        .isString().withMessage('Description must be a string')
         .custom(rejectMongoOperatorPayload).withMessage('Description contains invalid operators')
-        .customSanitizer(sanitizePlainText)
+        .isString().withMessage('Description must be a string')
+        .trim()
+        .customSanitizer(sanitizeHtmlText)
         .isLength({ max: 500 }).withMessage('Description must not exceed 500 characters'),
 
     body('visibility')
