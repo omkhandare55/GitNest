@@ -16,6 +16,7 @@ import architectureRoutes from './routes/architectureRoutes.js';
 import healthRoute from './routes/health.route.js';
 import commitHistoryRoutes from './routes/commitHistory.routes.js';
 import fileBrowserRoutes from './routes/fileBrowser.routes.js';
+import webhookRoutes from './routes/webhook.routes.js';
 import errorHandler from './middleware/errorHandler.js';
 import AppError from './utils/AppError.js';
 import swaggerSpec from './config/swagger.js';
@@ -86,8 +87,9 @@ const createApp = () => {
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/activities', activityRoutes);
   app.use('/api/v1/pull-requests', pullRequestRoutes);
-  app.use('/api/v1/repositories', commitHistoryRoutes);
-  app.use('/api/v1/repositories', fileBrowserRoutes);
+app.use('/api/v1/repositories', commitHistoryRoutes);
+app.use('/api/v1/repositories', fileBrowserRoutes);
+app.use('/api/v1/webhooks', webhookRoutes);
 
   app.use((req, res, next) => {
     next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404, ERROR_CODES.NOT_FOUND));

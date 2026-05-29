@@ -9,6 +9,7 @@ import AppError from "../utils/AppError.js";
 import { sendSuccess } from "../utils/responseHandlers.js";
 import { logActivity } from "../services/activity.service.js";
 import ACTIVITY_TYPES from "../constants/activityTypes.js";
+import eventEmitter from "../events/eventEmitter.js";
 import paginate, { buildPaginationMeta } from "../utils/paginate.js";
 import { generateReadme } from "../utils/templates/readmeTemplates.js";
 import { generateGitignore } from "../utils/templates/gitignoreTemplates.js";
@@ -242,11 +243,15 @@ export const starRepository = asyncHandler(async (req, res, next) => {
     );
   }
 
-  if (result.modifiedCount > 0 && !alreadyStarred) {
+  const actionType = alreadyStarred
+    ? ACTIVITY_TYPES.REPOSITORY_UNSTARRED
+    : ACTIVITY_TYPES.REPOSITORY_STARRED;
+
+  if (result.modifiedCount > 0) {
     try {
       await logActivity({
         actor: req.user.id,
-        type: ACTIVITY_TYPES.REPOSITORY_STARRED,
+        type: actionType,
         repository: repository._id,
         metadata: {
           repoName: repository.name,
@@ -255,6 +260,15 @@ export const starRepository = asyncHandler(async (req, res, next) => {
     } catch {
       // Prevent activity logging failures from blocking star actions
     }
+
+    const updated = await Repository.findById(repository._id);
+
+    eventEmitter.emit(actionType, {
+      actorId: req.user.id,
+      repoId: repository._id,
+      repoName: repository.name,
+      starCount: updated ? updated.stars.length : repository.stars.length - (alreadyStarred ? 1 : -1),
+    });
   }
 
   const updated = await Repository.findById(repository._id);
@@ -366,6 +380,14 @@ export const forkRepository = asyncHandler(async (req, res, next) => {
     original.forks.push(forked._id);
     await original.save({ session });
     await session.commitTransaction();
+
+    eventEmitter.emit(ACTIVITY_TYPES.REPOSITORY_FORKED, {
+      actorId: req.user.id,
+      repoId: original._id,
+      repoName: original.name,
+      forkId: forked._id,
+      forkName: forked.name,
+    });
 
     sendSuccess(res, 201, forked, "Repository forked successfully");
   } catch (error) {
