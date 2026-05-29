@@ -1,4 +1,9 @@
 import { body, param } from 'express-validator';
+import {
+    hasMongoOperatorShape,
+    sanitizePlainText,
+    sanitizeStringList,
+} from '../utils/sanitizeInput.js';
 
 /**
  * Validates :username and :reponame route parameters on all routes that
@@ -18,7 +23,9 @@ export const repoParamValidator = [
         .notEmpty().withMessage('Repository name is required')
         .isLength({ min: 1, max: 100 }).withMessage('Repository name must be 1–100 characters')
         .matches(/^[a-zA-Z0-9._-]+$/)
-        .withMessage('Repository name may only contain letters, numbers, hyphens, dots, and underscores'),
+        .withMessage('Repository name may only contain letters, numbers, hyphens, dots, and underscores')
+        .custom((val) => !val.includes('..') && !/[\\/]/.test(val))
+        .withMessage('Repository name must not contain path traversal characters'),
 ];
 
 // Reserved names that must not be used as repository names.
@@ -32,17 +39,24 @@ const validateTopics = (topics) => {
     return true;
 };
 
+const rejectMongoOperatorPayload = (value) => !hasMongoOperatorShape(value);
+
 export const createRepositoryValidator = [
     body('name')
         .trim()
         .notEmpty().withMessage('Repository name is required')
         .isLength({ min: 1, max: 100 }).withMessage('Repository name must be between 1 and 100 characters')
         .matches(/^[a-zA-Z0-9_-]+$/).withMessage('Repository name can only contain letters, numbers, hyphens and underscores')
+        .custom((val) => !val.includes('..') && !/[\\/]/.test(val))
+        .withMessage('Repository name must not contain path traversal characters')
         .custom((val) => !RESERVED_REPO_NAMES.has(val)).withMessage('That repository name is reserved'),
 
     body('description')
         .optional()
         .trim()
+        .isString().withMessage('Description must be a string')
+        .custom(rejectMongoOperatorPayload).withMessage('Description contains invalid operators')
+        .customSanitizer(sanitizePlainText)
         .isLength({ max: 500 }).withMessage('Description must not exceed 500 characters'),
 
     body('visibility')
@@ -53,10 +67,13 @@ export const createRepositoryValidator = [
         .optional()
         .trim()
         .isString().withMessage('Language must be a string')
+        .customSanitizer(sanitizePlainText)
         .isLength({ max: 50 }).withMessage('Language must be at most 50 characters'),
 
     body('topics')
         .optional()
+        .custom(rejectMongoOperatorPayload).withMessage('Topics contain invalid operators')
+        .customSanitizer(sanitizeStringList)
         .custom(validateTopics),
 ];
 
@@ -66,11 +83,16 @@ export const updateRepositoryValidator = [
         .trim()
         .isLength({ min: 1, max: 100 }).withMessage('Repository name must be between 1 and 100 characters')
         .matches(/^[a-zA-Z0-9_-]+$/).withMessage('Repository name can only contain letters, numbers, hyphens and underscores')
+        .custom((val) => !val.includes('..') && !/[\\/]/.test(val))
+        .withMessage('Repository name must not contain path traversal characters')
         .custom((val) => !RESERVED_REPO_NAMES.has(val)).withMessage('That repository name is reserved'),
 
     body('description')
         .optional()
         .trim()
+        .isString().withMessage('Description must be a string')
+        .custom(rejectMongoOperatorPayload).withMessage('Description contains invalid operators')
+        .customSanitizer(sanitizePlainText)
         .isLength({ max: 500 }).withMessage('Description must not exceed 500 characters'),
 
     body('visibility')
@@ -81,14 +103,21 @@ export const updateRepositoryValidator = [
         .optional()
         .trim()
         .isString().withMessage('Language must be a string')
+        .customSanitizer(sanitizePlainText)
         .isLength({ max: 50 }).withMessage('Language must be at most 50 characters'),
 
     body('topics')
         .optional()
+        .custom(rejectMongoOperatorPayload).withMessage('Topics contain invalid operators')
+        .customSanitizer(sanitizeStringList)
         .custom(validateTopics),
 
     body('defaultBranch')
         .optional()
         .trim()
+        .isString().withMessage('Default branch name must be a string')
+        .custom((val) => !val.includes('..') && !/[\\/]/.test(val))
+        .withMessage('Default branch name must not contain path traversal characters')
+        .customSanitizer(sanitizePlainText)
         .isLength({ max: 100 }).withMessage('Default branch name must not exceed 100 characters'),
 ];

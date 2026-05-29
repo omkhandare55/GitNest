@@ -16,7 +16,7 @@ const validate = (validations) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       const formattedErrors = errors.array().map((error) => ({
-        field: error.param,
+        field: error.path || error.param,
         message: error.msg,
       }));
 

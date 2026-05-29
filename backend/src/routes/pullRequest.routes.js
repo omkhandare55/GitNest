@@ -10,8 +10,13 @@ import {
   updatePullRequest,
 } from '../controllers/pullRequest.controller.js';
 import { protect } from '../middleware/authMiddleware.js';
+import validate from '../middleware/validate.js';
 import schemaValidator from '../middleware/schemaValidator.js';
 import { contracts } from '../contracts/index.js';
+import {
+  pullRequestCommentValidator,
+  pullRequestReviewValidator,
+} from '../validators/comment.validator.js';
 
 const router = express.Router();
 
@@ -21,7 +26,19 @@ router.post('/', protect, ...schemaValidator(contracts.pullRequests.create), cre
 router.put('/:id', protect, ...schemaValidator(contracts.pullRequests.update), updatePullRequest);
 router.post('/:id/merge', protect, ...schemaValidator(contracts.pullRequests.merge), mergePullRequest);
 router.post('/:id/close', protect, ...schemaValidator(contracts.pullRequests.close), closePullRequest);
-router.post('/:id/comments', protect, ...schemaValidator(contracts.pullRequests.comment), addPullRequestComment);
-router.post('/:id/reviews', protect, ...schemaValidator(contracts.pullRequests.review), submitPullRequestReview);
+router.post(
+  '/:id/comments',
+  protect,
+  ...schemaValidator(contracts.pullRequests.comment),
+  validate(pullRequestCommentValidator),
+  addPullRequestComment,
+);
+router.post(
+  '/:id/reviews',
+  protect,
+  ...schemaValidator(contracts.pullRequests.review),
+  validate(pullRequestReviewValidator),
+  submitPullRequestReview,
+);
 
 export default router;
