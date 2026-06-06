@@ -7,6 +7,7 @@ import { addPullRequestComment, fetchPullRequest, submitPullRequestReview } from
 import { getApiUserAvatar, getApiUserName } from '../utils/apiContracts.js';
 import ErrorState from '../components/ui/ErrorState.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
+import ChangedFiles from '../components/pull-requests/ChangedFiles.jsx';
 
 const statusConfig = {
   open: { icon: <GitPullRequest className="w-4 h-4" />, label: 'Open', classes: 'bg-emerald-400/10 text-emerald-400 border border-emerald-400/20' },
@@ -137,7 +138,13 @@ export default function PullRequestDetailPage() {
             )}
           </div>
         )}
-        {activeTab === 'diff' && <div><p className="text-sm text-zinc-500 mb-4">{(pr.diff || []).length} file{(pr.diff || []).length !== 1 ? 's' : ''} changed</p>{(pr.diff || []).map((file) => <DiffChunk key={file.file} file={file} />)}</div>}
+        {activeTab === 'diff' && (
+          <ChangedFiles
+            repoName={pr.repository.name}
+            targetBranch={pr.targetBranch}
+            sourceBranch={pr.sourceBranch}
+          />
+        )}
       </div>
     </div>
   );

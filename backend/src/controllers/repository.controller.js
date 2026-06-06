@@ -211,59 +211,78 @@ export const starRepository = asyncHandler(async (req, res, next) => {
   const owner = await resolveOwner(username);
   if (!owner) return next(new AppError("Repository not found", 404));
 
-  const repository = await Repository.findOne({
-    name: reponame,
-    owner: owner._id,
-  });
+  const session = await mongoose.startSession();
+  try {
+    session.startTransaction({
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
 
-  if (!repository) {
-    return next(new AppError("Repository not found", 404));
-  }
+    const repository = await Repository.findOne({
+      name: reponame,
+      owner: owner._id,
+    }).session(session);
 
-  if (
-    repository.visibility === "private" &&
-    repository.owner.toString() !== req.user.id
-  ) {
-    return next(new AppError("Repository not found", 404));
-  }
-
-  const alreadyStarred = repository.stars.includes(req.user.id);
-
-  let result;
-  if (alreadyStarred) {
-    result = await Repository.updateOne(
-      { _id: repository._id, stars: req.user.id },
-      { $pull: { stars: req.user.id } },
-    );
-  } else {
-    result = await Repository.updateOne(
-      { _id: repository._id, stars: { $ne: req.user.id } },
-      { $addToSet: { stars: req.user.id } },
-    );
-  }
-
-  if (result.modifiedCount > 0 && !alreadyStarred) {
-    try {
-      await logActivity({
-        actor: req.user.id,
-        type: ACTIVITY_TYPES.REPOSITORY_STARRED,
-        repository: repository._id,
-        metadata: {
-          repoName: repository.name,
-        },
-      });
-    } catch {
-      // Prevent activity logging failures from blocking star actions
+    if (!repository) {
+      await session.abortTransaction();
+      return next(new AppError("Repository not found", 404));
     }
+
+    if (
+      repository.visibility === "private" &&
+      repository.owner.toString() !== req.user.id
+    ) {
+      await session.abortTransaction();
+      return next(new AppError("Repository not found", 404));
+    }
+
+    const alreadyStarred = repository.stars.includes(req.user.id);
+
+    let result;
+    if (alreadyStarred) {
+      result = await Repository.updateOne(
+        { _id: repository._id, stars: req.user.id },
+        { $pull: { stars: req.user.id } },
+        { session }
+      );
+    } else {
+      result = await Repository.updateOne(
+        { _id: repository._id, stars: { $ne: req.user.id } },
+        { $addToSet: { stars: req.user.id } },
+        { session }
+      );
+    }
+
+    if (result.modifiedCount > 0 && !alreadyStarred) {
+      try {
+        await logActivity({
+          actor: req.user.id,
+          type: ACTIVITY_TYPES.REPOSITORY_STARRED,
+          repository: repository._id,
+          metadata: {
+            repoName: repository.name,
+          },
+        });
+      } catch {
+        // Prevent activity logging failures from blocking star actions
+      }
+    }
+
+    await session.commitTransaction();
+
+    const updated = await Repository.findById(repository._id);
+
+    const message = alreadyStarred
+      ? "Repository unstarred successfully"
+      : "Repository starred successfully";
+
+    sendSuccess(res, 200, { stars: updated.stars.length }, message);
+  } catch (error) {
+    await session.abortTransaction();
+    next(error);
+  } finally {
+    session.endSession();
   }
-
-  const updated = await Repository.findById(repository._id);
-
-  const message = alreadyStarred
-    ? "Repository unstarred successfully"
-    : "Repository starred successfully";
-
-  sendSuccess(res, 200, { stars: updated.stars.length }, message);
 });
 
 export const forkRepository = asyncHandler(async (req, res, next) => {
@@ -296,7 +315,10 @@ export const forkRepository = asyncHandler(async (req, res, next) => {
   let forked;
 
   try {
-    session.startTransaction();
+    session.startTransaction({
+      readConcern: { level: "snapshot" },
+      writeConcern: { w: "majority" },
+    });
 
     const existingQuery = Repository.findOne({
       name: reponame,

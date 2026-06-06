@@ -2,6 +2,14 @@ import { createApiClient } from './createApiClient.js';
 import { unwrapApiData } from '../utils/apiContracts.js';
 
 const pullRequestApi = createApiClient('/pull-requests');
+const repositoriesApi = createApiClient('/repositories');
+
+export const fetchCompareBranches = async (repoName, targetBranch, sourceBranch) => {
+  const { data } = await repositoriesApi.get(`/${repoName}/compare`, {
+    params: { targetBranch, sourceBranch },
+  });
+  return data.data;
+};
 
 export const fetchPullRequests = async ({ page = 1, limit = 20, status = 'all', search = '' } = {}) => {
   const { data } = await pullRequestApi.get('/', {
